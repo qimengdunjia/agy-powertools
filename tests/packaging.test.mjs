@@ -438,3 +438,16 @@ test('checkout and worktree destinations keep source files during install and li
   assert.equal(Object.hasOwn(JSON.parse(readFileSync(receiptPath, 'utf8')), 'optionalFiles'), false);
   assert.equal(existsSync(join(s.paths.data, 'optional-components')), false);
 });
+
+test('parent .git repositories above the plugin directory do not block installPlugin or optional component sync', async t => {
+  const s = createSandbox();
+  t.after(s.clean);
+  mkdirSync(join(s.home, '.git'), { recursive: true });
+  mkdirSync(join(s.home, '.gemini', 'config', '.git'), { recursive: true });
+  await installPlugin({ bundle, home: s.home, stop: noopStop });
+  const settings = createSettingsStore(s.paths.data);
+  await updateInstalledComponentSettings({ home: s.home, pluginDir: s.paths.installed, dataDir: s.paths.data }, settings,
+    () => settings.set({ externalSubagents: true, bundledRules: false }));
+  assert.equal(existsSync(join(s.paths.installed, 'mcp_config.json')), true);
+  assert.equal(existsSync(join(s.paths.installed, 'rules', 'AGENTS.md')), false);
+});
