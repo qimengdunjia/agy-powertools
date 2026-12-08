@@ -256,6 +256,65 @@ test('native-client uses __agyNativeHooks slot when present without polluting gl
   assert.equal(hooks.m5c, origSidebar);
 });
 
+test('native-client retrieveUserQuotaSummary supports Antigravity 2.39.0 core.cloudCodeService(boolean) and legacy service({ forceRefresh })', async () => {
+  // 1. Antigravity 2.39.0: conversation service has no retrieveUserQuotaSummary; core.cloudCodeService takes boolean
+  const ccsCalls = [];
+  const fiber239 = {
+    tag: 10,
+    memoizedProps: { value: { forkConversation() {} } },
+    return: {
+      tag: 10,
+      memoizedProps: {
+        value: {
+          core: {
+            cloudCodeService: {
+              async retrieveUserQuotaSummary(force) {
+                ccsCalls.push(force);
+                return { response: { groups: [{ displayName: 'Gemini Models', buckets: [] }] } };
+              }
+            }
+          }
+        }
+      },
+      return: null
+    }
+  };
+  const ctx239 = vm.createContext({
+    document: { querySelector: () => ({ __reactFiber$239: fiber239 }) },
+    I: {}, tc: (_, v) => v, Wb: (_, v) => v
+  });
+  vm.runInContext(clientSource, ctx239);
+  const res239a = await ctx239.__agyNativeAdapter.retrieveUserQuotaSummary(false);
+  const res239b = await ctx239.__agyNativeAdapter.retrieveUserQuotaSummary(true);
+  assert.deepEqual(ccsCalls, [false, true]);
+  assert.equal(res239a.response.groups[0].displayName, 'Gemini Models');
+  assert.equal(res239b.response.groups[0].displayName, 'Gemini Models');
+
+  // 2. Antigravity <= 2.38.x: conversation service provides retrieveUserQuotaSummary({ forceRefresh })
+  const legacyCalls = [];
+  const fiber238 = {
+    tag: 10,
+    memoizedProps: {
+      value: {
+        forkConversation() {},
+        async retrieveUserQuotaSummary(req) {
+          legacyCalls.push(req);
+          return { response: { groups: [{ displayName: 'Legacy', buckets: [] }] } };
+        }
+      }
+    },
+    return: null
+  };
+  const ctx238 = vm.createContext({
+    document: { querySelector: () => ({ __reactFiber$238: fiber238 }) },
+    I: {}, tc: (_, v) => v, Wb: (_, v) => v
+  });
+  vm.runInContext(clientSource, ctx238);
+  await ctx238.__agyNativeAdapter.retrieveUserQuotaSummary(false);
+  await ctx238.__agyNativeAdapter.retrieveUserQuotaSummary(true);
+  assert.deepEqual(JSON.parse(JSON.stringify(legacyCalls)), [{}, { forceRefresh: true }]);
+});
+
 test('startNativeIntegration handles native.bridgeClosure binding call and resumes boot on reload', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'agy-closure-host-'));
   const portFile = join(dir, 'port');
